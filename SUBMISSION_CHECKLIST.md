@@ -14,7 +14,7 @@
 - [x] `README.md` with 5-line Judge Quickstart, Mermaid architecture diagram, 4 endpoints, honest liquidity formula docs, MCP config, Render deploy guide, and MIT `LICENSE`
 - [x] `npm run verify` passes 100% (52 automated tests passing across `server`, `mcp`, `web`; 1 env-gated live integration test cleanly skipped when `CMC_API_KEY` is absent)
 - [x] `API_EVIDENCE.md` populated with live capture output across all 8 CoinMarketCap Pro endpoints (HTTP 200 on all 8)
-- [ ] **MANUAL:** Push to a public GitHub repository
-- [ ] **MANUAL:** Deploy via Render Blueprint (`render.yaml`), configure `CMC_API_KEY` in Render, verify live URL in incognito, and replace `<LIVE_DEMO_URL_PLACEHOLDER>` in `README.md`
+- [x] Push to a public GitHub repository (`https://github.com/nadir-belarbi/cmc-rwa-sentinel`)
+- [x] Deploy via Render Blueprint (`render.yaml`), configure `CMC_API_KEY` in Render, verify live URL (`https://cmc-rwa-sentinel.onrender.com/`), and update `README.md`
 - [ ] **MANUAL:** Record 60–90s demo video showing Live Mode + Proof Drawer + Asset Detail Drawer + MCP Inspector
 - [ ] **MANUAL:** Publish mandatory X post with DoraHacks BUIDL link + demo video + `#BuildwithCMC` + positive CMC-API framing, and paste X post URL into DoraHacks submission form

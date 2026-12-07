@@ -143,26 +143,26 @@ export function RwaRankingsTable({
       </div>
 
       <div className="overflow-x-auto">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-slate-800 text-xs uppercase text-slate-400">
+        <table className="w-full text-left text-xs sm:text-sm">
+          <thead className="border-b border-slate-800 text-[11px] uppercase text-slate-400">
             <tr>
-              <th className="px-5 py-3">#</th>
-              <th className="px-5 py-3">RWA Asset</th>
-              <th className="px-5 py-3">Type</th>
-              <th className="px-5 py-3 text-right">Avg Tokenized Price</th>
-              <th className="px-5 py-3 text-center">TradFi Peg</th>
-              <th className="px-5 py-3 text-center">Tokens</th>
-              <th className="px-5 py-3 text-right">24h Volume</th>
-              <th className="px-5 py-3 text-right">Tokenized MCap</th>
-              <th className="px-5 py-3 text-right">Share</th>
-              <th className="px-5 py-3 text-right">Liquidity</th>
-              <th className="px-5 py-3 text-center">Risk Tier</th>
+              <th className="px-3 py-2.5">#</th>
+              <th className="px-3 py-2.5">RWA Asset</th>
+              <th className="px-3 py-2.5">Type</th>
+              <th className="px-3 py-2.5 text-right">Price</th>
+              <th className="px-3 py-2.5 text-center">Peg / Disp</th>
+              <th className="px-2.5 py-2.5 text-center">Tok</th>
+              <th className="px-3 py-2.5 text-right">24h Vol</th>
+              <th className="px-3 py-2.5 text-right">MCap</th>
+              <th className="px-3 py-2.5 text-right">Share</th>
+              <th className="px-3 py-2.5 text-right">Liq</th>
+              <th className="px-3 py-2.5 text-center">Risk</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-800/70">
             {assets.length === 0 ? (
               <tr>
-                <td colSpan={11} className="px-5 py-8 text-center text-xs text-slate-400">
+                <td colSpan={11} className="px-4 py-8 text-center text-xs text-slate-400">
                   No tokenized RWA assets matched this filter on CoinMarketCap v5.
                 </td>
               </tr>
@@ -173,21 +173,21 @@ export function RwaRankingsTable({
                   onClick={() => onSelectAsset(asset)}
                   className="cursor-pointer transition hover:bg-slate-800/50"
                 >
-                  <td className="px-5 py-3.5 font-mono text-xs text-slate-400">{asset.rank}</td>
-                  <td className="px-5 py-3.5">
-                    <div className="font-semibold text-slate-100">{asset.symbol}</div>
-                    <div className="text-xs text-slate-400">{asset.name}</div>
+                  <td className="px-3 py-3 font-mono text-xs text-slate-400">{asset.rank}</td>
+                  <td className="max-w-[170px] px-3 py-3">
+                    <div className="truncate font-semibold text-slate-100">{asset.symbol}</div>
+                    <div className="truncate text-[11px] text-slate-400">{asset.name}</div>
                   </td>
-                  <td className="px-5 py-3.5 text-xs">
-                    <span className="rounded bg-slate-800 px-2 py-0.5 text-slate-200">
+                  <td className="px-3 py-3 text-xs">
+                    <span className="rounded bg-slate-800 px-2 py-0.5 text-[11px] text-slate-200">
                       {formatAssetType(asset.assetType)}
                     </span>
                   </td>
-                  <td className="px-5 py-3.5 text-right font-mono">{formatUsd(asset.averageTokenizedPriceUsd)}</td>
-                  <td className="px-5 py-3.5 text-center text-xs">
-                    {asset.pegStatus === 'N/A' ? (
-                      <span className="font-mono text-slate-500">N/A</span>
-                    ) : (
+                  <td className="whitespace-nowrap px-3 py-3 text-right font-mono text-xs">
+                    {formatUsd(asset.averageTokenizedPriceUsd)}
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-3 text-center text-xs">
+                    {asset.pegStatus !== 'N/A' ? (
                       <span
                         className={`inline-block rounded-full px-2 py-0.5 font-mono text-[11px] font-medium ${
                           asset.pegStatus === 'TIGHT_PEG'
@@ -199,18 +199,30 @@ export function RwaRankingsTable({
                       >
                         {formatPct(asset.pegSpreadPct)}
                       </span>
+                    ) : asset.maxTokenDispersionPct !== null ? (
+                      <span className="inline-block rounded-full bg-slate-800 px-2 py-0.5 font-mono text-[11px] text-slate-300">
+                        ±{asset.maxTokenDispersionPct.toFixed(2)}%
+                      </span>
+                    ) : (
+                      <span className="font-mono text-slate-500">N/A</span>
                     )}
                   </td>
-                  <td className="px-5 py-3.5 text-center font-mono text-xs text-slate-300">{asset.tokens.length}</td>
-                  <td className="px-5 py-3.5 text-right font-mono">{formatUsd(asset.tokenizedVolume24hUsd)}</td>
-                  <td className="px-5 py-3.5 text-right font-mono">{formatUsd(asset.tokenizedMarketCapUsd)}</td>
-                  <td className="px-5 py-3.5 text-right font-mono">{asset.marketSharePct.toFixed(2)}%</td>
-                  <td className="px-5 py-3.5 text-right font-mono font-semibold text-sky-300">
+                  <td className="px-2.5 py-3 text-center font-mono text-xs text-slate-300">{asset.tokens.length}</td>
+                  <td className="whitespace-nowrap px-3 py-3 text-right font-mono text-xs">
+                    {formatUsd(asset.tokenizedVolume24hUsd)}
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-3 text-right font-mono text-xs">
+                    {formatUsd(asset.tokenizedMarketCapUsd)}
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-3 text-right font-mono text-xs">
+                    {asset.marketSharePct.toFixed(1)}%
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-3 text-right font-mono text-xs font-semibold text-sky-300">
                     {asset.liquidityScore.toFixed(1)}
                   </td>
-                  <td className="px-5 py-3.5 text-center">
+                  <td className="px-3 py-3 text-center">
                     <span
-                      className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                      className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                         asset.riskTier === 'LOW'
                           ? 'bg-emerald-500/15 text-emerald-300'
                           : asset.riskTier === 'MEDIUM'

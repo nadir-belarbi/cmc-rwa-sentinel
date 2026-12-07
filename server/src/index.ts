@@ -242,6 +242,10 @@ export function createApp(client: CmcClient = new CmcClient(), options: CreateAp
     }
   });
 
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API route not found' });
+  });
+
   if (process.env.NODE_ENV === 'production') {
     const currentDir = dirname(fileURLToPath(import.meta.url));
     const webDistDir = join(currentDir, '..', '..', 'web', 'dist');

@@ -1,4 +1,5 @@
 import { Building2, ExternalLink, Loader2 } from 'lucide-react';
+import { useState } from 'react';
 import type { RwaIssuerDetail, RwaIssuerSummary } from '../types';
 
 interface IssuersDirectoryPanelProps {
@@ -16,6 +17,9 @@ export function IssuersDirectoryPanel({
   loadingIssuerId,
   onSelectIssuer
 }: IssuersDirectoryPanelProps) {
+  const [showAll, setShowAll] = useState(false);
+  const visibleIssuers = showAll ? issuers : issuers.slice(0, 9);
+
   return (
     <section className="rounded-xl border border-slate-800 bg-slate-900/60 p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -28,13 +32,24 @@ export function IssuersDirectoryPanel({
             {totalIssuersCount} CMC v5 issuers
           </span>
         </div>
-        <span className="text-[11px] text-slate-500">
-          Click any issuer to fetch `/v5/real-world-assets/issuers?issuer_id=...` live
-        </span>
+        <div className="flex items-center gap-3 text-[11px] text-slate-500">
+          <span>
+            Click any issuer to fetch <code className="text-sky-300">/v5/real-world-assets/issuers</code> live
+          </span>
+          {issuers.length > 9 && (
+            <button
+              type="button"
+              onClick={() => setShowAll((s) => !s)}
+              className="rounded-md border border-slate-700 bg-slate-800 px-2 py-0.5 font-medium text-slate-200 hover:bg-slate-700"
+            >
+              {showAll ? 'Show Top 9' : `Show All ${issuers.length}`}
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-        {issuers.slice(0, 9).map((issuer) => {
+        {visibleIssuers.map((issuer) => {
           const isSelected = selectedIssuer?.issuerId === issuer.issuerId;
           const isLoading = loadingIssuerId === issuer.issuerId;
           return (
@@ -55,7 +70,7 @@ export function IssuersDirectoryPanel({
               <div className="ml-2 flex shrink-0 items-center gap-1.5">
                 {isLoading && <Loader2 className="h-3.5 w-3.5 animate-spin text-sky-400" />}
                 <span className="rounded-full bg-slate-800 px-2 py-0.5 font-mono text-[11px] text-emerald-300">
-                  {issuer.numTokens} tokens
+                  {issuer.numTokens} {issuer.numTokens === 1 ? 'token' : 'tokens'}
                 </span>
               </div>
             </button>

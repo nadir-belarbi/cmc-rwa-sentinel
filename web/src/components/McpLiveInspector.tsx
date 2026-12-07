@@ -112,7 +112,9 @@ export function McpLiveInspector({ open, activeMode, onClose }: McpLiveInspector
             <Cpu className="h-5 w-5 text-sky-400" />
             <div>
               <h2 className="text-base font-semibold text-slate-100">MCP JSON-RPC 2.0 Live Inspector (4 Tools)</h2>
-              <p className="text-xs text-slate-400">Same backend proxy powering `node mcp/dist/index.js` stdio server</p>
+              <p className="text-xs text-slate-400">
+                Same backend proxy powering <code className="text-sky-300">node mcp/dist/index.js</code> stdio server
+              </p>
             </div>
           </div>
           <button

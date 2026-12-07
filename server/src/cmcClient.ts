@@ -448,11 +448,18 @@ export class CmcClient {
   }
 
   private sanitizePayload(payload: unknown): unknown {
-    if (!this.apiKey) return payload;
     try {
       const serialized = JSON.stringify(payload);
-      if (!serialized || !serialized.includes(this.apiKey)) return payload;
-      return JSON.parse(this.redact(serialized)) as unknown;
+      if (!serialized) return payload;
+      const redacted = this.apiKey && serialized.includes(this.apiKey) ? this.redact(serialized) : serialized;
+      if (redacted.length <= 1800) {
+        return JSON.parse(redacted) as unknown;
+      }
+      return {
+        truncated: true,
+        originalBytes: redacted.length,
+        preview: `${redacted.slice(0, 1400)}...`
+      };
     } catch {
       return { redacted: true };
     }
@@ -460,8 +467,8 @@ export class CmcClient {
 
   private recordProof(proof: ApiProofRecord): void {
     this.proofs.unshift(proof);
-    if (this.proofs.length > 40) {
-      this.proofs.length = 40;
+    if (this.proofs.length > 20) {
+      this.proofs.length = 20;
     }
   }
 
@@ -900,7 +907,15 @@ export class CmcClient {
     }>(listEndpoint);
 
     let stale = listRes.stale;
-    const baseItems: CmcV5AssetItem[] = [...(listRes.data.data?.rwa_assets ?? [])];
+    const seenIds = new Set<number>();
+    const baseItems: CmcV5AssetItem[] = [];
+    for (const item of listRes.data.data?.rwa_assets ?? []) {
+      const id = toFiniteNumber(item.rwa_id);
+      if (id > 0 && !seenIds.has(id)) {
+        seenIds.add(id);
+        baseItems.push(item);
+      }
+    }
     const totalUniverseSize = toFiniteNumber(listRes.data.data?.total_size, baseItems.length);
 
     if (extraSymbols.length > 0) {

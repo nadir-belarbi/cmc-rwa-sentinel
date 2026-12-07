@@ -1,13 +1,12 @@
 # CMC RWA Sentinel
 
-> **TODO (Manual Pre-Submission):** Replace `<LIVE_DEMO_URL_PLACEHOLDER>` below after deploying to Render (`render.yaml`).
-
 **Track:** Real World Assets — Build with CMC: API Hackathon Round 2 (DoraHacks)  
-**Live Demo:** `<LIVE_DEMO_URL_PLACEHOLDER>`  
+**Live Demo:** https://cmc-rwa-sentinel.onrender.com/  
+**GitHub Repo:** https://github.com/nadir-belarbi/cmc-rwa-sentinel  
 **License:** [MIT](./LICENSE)
 
 ## Judge Quickstart (5 Lines)
-1. **Live URL:** Open `<LIVE_DEMO_URL_PLACEHOLDER>` (auto-defaults to Live CMC v5 RWA API when `CMC_API_KEY` is configured on Render; full-width red `DEMO DATA — NOT LIVE` alert if absent in production).
+1. **Live URL:** Open https://cmc-rwa-sentinel.onrender.com/ (auto-defaults to Live CMC v5 RWA API when `CMC_API_KEY` is configured on Render; full-width red `DEMO DATA — NOT LIVE` alert if absent in production).
 2. **Proof Drawer & Issuers:** Click **Live API Proof** to inspect live `/v5/real-world-assets/*` endpoints, HTTP 200 statuses, latencies, credit costs, and redacted JSON; click any asset row for `tokens[]` + `/v5/real-world-assets/info` provenance, or click any issuer in the **Issuers Directory** to fetch `/v5/real-world-assets/issuers?issuer_id=...` live.
 3. **Verify Locally:** Run `npm ci && npm run verify` → expects exit code `0` (`0` leaks across repo + `web/dist`, strict `tsc` + Vite build, 55+ Vitest tests passing).
 4. **MCP Stdio Server:** Run `echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | node mcp/dist/index.js` while the server is running.

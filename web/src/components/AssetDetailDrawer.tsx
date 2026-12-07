@@ -95,7 +95,7 @@ export function AssetDetailDrawer({ asset, onClose }: AssetDetailDrawerProps) {
 
           <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
             <h3 className="mb-2.5 text-xs font-semibold uppercase tracking-wide text-slate-400">
-              Underlying Tokenized Instances (`tokens[]` from `/v5/real-world-assets/quotes/latest`)
+              Underlying Tokenized Instances (<code className="normal-case text-sky-300">tokens[]</code>)
             </h3>
             {asset.tokens.length === 0 ? (
               <p className="text-xs text-slate-500">No underlying token instances returned.</p>
@@ -131,7 +131,7 @@ export function AssetDetailDrawer({ asset, onClose }: AssetDetailDrawerProps) {
           <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-2.5">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                CMC v5 Asset Provenance (`/v5/real-world-assets/info`)
+                CMC v5 Asset Provenance (<code className="normal-case text-sky-300">/v5/real-world-assets/info</code>)
               </h3>
               <span className="rounded-full bg-slate-800 px-2 py-0.5 font-mono text-[10px] text-slate-300">
                 {asset.info.metadataSource}

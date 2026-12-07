@@ -1,0 +1,13 @@
+# CoinMarketCap API Engineering Feedback (v5 Real World Assets Integration)
+
+## What Worked Exceptionally Well
+- **All 6 Core `/v5/real-world-assets/*` Endpoints Available on Basic+:** `/v5/real-world-assets/map` (0 credits), `/assets/list`, `/quotes/latest`, `/info`, `/issuers/list`, and `/issuers?issuer_id=...` all responded with HTTP 200 and low latency (100–410 ms) on a Basic key, indexing **7,942 tokenized RWAs** and **25 issuers** out of the box.
+- **Zero-Credit `/v5/real-world-assets/map` & `/v1/key/info`:** Being able to resolve arbitrary ticker symbols (`GOLD,AAPL,NVDA`) to stable `rwa_id`s at 0 credits and poll live monthly credit telemetry at 0 credits makes responsible proxy caching and budget metering clean.
+- **Issuer-to-Token Graph (`/v5/real-world-assets/issuers`):** Mapping `issuer_id` (e.g., Backed Assets with 1,218 tokens) directly to `tokens[]` (`crypto_id`, `rwa_id`) unlocks genuine RWA issuer concentration analysis.
+
+## Real Payload Quirks & Improvement Opportunities Observed During Live Integration
+1. **Growth-Tier Gating of `/v5/real-world-assets/market-pairs/list`:** While 6 of the 7 v5 RWA endpoints work on Basic, `market-pairs/list` requires Growth+. Exposing even top-3 venue liquidity depth per `rwa_id` on Basic would let builders compute true order-book spread alongside aggregate tokenized volume.
+2. **Nullable `issuer_name` & Quote Fields Inside `tokens[]`:** In `/v5/real-world-assets/quotes/latest`, individual token entries (e.g., `AAPL.D` from Dinari Assets) can return `price: null`, `market_cap: null`, `volume_24h: null`, and nullable `issuer_name`—requiring strict runtime null guards across every token record.
+3. **TradFi Reference Prices Omitted in `tradfi_markets[]`:** For equities like `AAPL` (`rwa_id=3`), `tradfi_markets[]` includes `exchange`, `ticker`, and `market_url`, but does not consistently include a numeric `price` field for direct TradFi-vs-tokenized peg spread calculation. Adding a `tradfi_reference_price` field would make peg-anomaly monitoring first-class.
+4. **Nullable Equity Fields on Non-Equity Assets & Empty `government_security` Slice:** On `commodity` assets (`rwa_id=1`, Gold), `/v5/real-world-assets/info` returns `null` for `website`, `employees`, `founded`, `industry`, and `cik`. Additionally, `GET /v5/real-world-assets/assets/list?asset_type=government_security` currently returns `total_size: 0` despite `government_security` being a documented `asset_type`.
+5. **Mixed Unit Scales in `tokens[]` Under Commodities:** Under `GOLD` (`rwa_id=1`), 1oz tokens (`PAXG`, `XAUt` at ~$3,764) appear alongside 1g fractional tokens (`CGO`, `VNXAU` at ~$121) without a unit-multiplier field, requiring scale-band filtering when computing intra-basket peg dispersion.

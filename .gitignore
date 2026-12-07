@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+*.key
+broadcast/
+cache/
+out/
+node_modules/
+dist/
+coverage/
+.DS_Store
+
+COMPETITION_INTEL.md
+JUDGE_HANDOFF_BRIEF.md

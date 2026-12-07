@@ -1,0 +1,27 @@
+{
+  "name": "cmc-rwa-sentinel",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "server",
+    "mcp",
+    "web"
+  ],
+  "scripts": {
+    "dev": "concurrently \"npm run dev --workspace=server\" \"npm run dev --workspace=web\"",
+    "build": "npm run build --workspace=server && npm run build --workspace=mcp && npm run build --workspace=web",
+    "start:prod": "node scripts/start-prod.mjs",
+    "test": "vitest run",
+    "capture:evidence": "node scripts/capture-live-evidence.mjs",
+    "check-leaks": "node scripts/check-leaks.mjs",
+    "verify": "npm run check-leaks && npm run build && npm run test"
+  },
+  "devDependencies": {
+    "@testing-library/react": "^16.3.3",
+    "concurrently": "^9.1.0",
+    "jsdom": "^31.0.1",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

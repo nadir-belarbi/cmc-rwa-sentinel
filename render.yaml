@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: cmc-rwa-sentinel
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start:prod
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: CMC_API_KEY
+        sync: false

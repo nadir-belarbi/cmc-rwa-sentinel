@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   classifyRiskTier,
+  computeHistoricalStats,
+  computeIssuerHhi,
   computeLiquidityBreakdown,
   computeLiquidityScore,
   computePegSpread,
   computeTokenDispersion,
+  evaluateSentinelAlerts,
   rankRwaAssets
 } from '../src/riskEngine.js';
 import type { RawRwaAsset } from '../src/types.js';
@@ -135,5 +138,56 @@ describe('riskEngine (CMC v5 RWA)', () => {
   it('computes negative peg spread and flags PEG_ANOMALY below -2%', () => {
     expect(computePegSpread(97.5, 100)).toEqual({ pegSpreadPct: -2.5, pegStatus: 'PEG_ANOMALY' });
     expect(classifyRiskTier(-2.5, 90, 0)).toBe('HIGH');
+  });
+
+  it('computes HHI issuer concentration across diversified, moderate, concentrated, and empty token sets', () => {
+    expect(computeIssuerHhi([]).issuerHhi).toBe(10_000);
+    const single = computeIssuerHhi([
+      { symbol: 'A', name: 'A', cryptoId: 1, priceUsd: 10, marketCapUsd: 100, volume24hUsd: 10, issuerId: '1', issuerName: 'Backed' }
+    ]);
+    expect(single).toEqual({ issuerHhi: 10_000, issuerConcentrationTier: 'CONCENTRATED', dominantIssuerName: 'Backed' });
+
+    const fiveEqual = computeIssuerHhi(
+      ['I1', 'I2', 'I3', 'I4', 'I5'].map((name, i) => ({
+        symbol: `T${i}`,
+        name: `T${i}`,
+        cryptoId: i + 1,
+        priceUsd: 10,
+        marketCapUsd: 100,
+        volume24hUsd: 10,
+        issuerId: String(i),
+        issuerName: name
+      }))
+    );
+    expect(fiveEqual.issuerHhi).toBe(2000);
+    expect(fiveEqual.issuerConcentrationTier).toBe('DIVERSIFIED');
+  });
+
+  it('computes historical period return and annualized volatility safely', () => {
+    expect(computeHistoricalStats([])).toEqual({ periodReturnPct: null, annualizedVolPct: null });
+    const stats = computeHistoricalStats([
+      { timestamp: '2026-11-25T00:00:00.000Z', priceUsd: 100, marketCapUsd: 1_000_000, volume24hUsd: 100_000 },
+      { timestamp: '2026-11-26T00:00:00.000Z', priceUsd: 102, marketCapUsd: 1_020_000, volume24hUsd: 100_000 },
+      { timestamp: '2026-11-27T00:00:00.000Z', priceUsd: 105, marketCapUsd: 1_050_000, volume24hUsd: 100_000 }
+    ]);
+    expect(stats.periodReturnPct).toBe(5);
+    expect(stats.annualizedVolPct).toBeGreaterThan(0);
+  });
+
+  it('evaluates live Sentinel alert rules for peg anomaly, HHI concentration, and low liquidity', () => {
+    const ranked = rankRwaAssets([
+      makeAsset({
+        rwaId: 10,
+        symbol: 'RISK',
+        averageTokenizedPriceUsd: 105,
+        tradfiReferencePriceUsd: 100,
+        tokenizedMarketCapUsd: 50_000_000,
+        tokenizedVolume24hUsd: 100
+      })
+    ]);
+    const alerts = evaluateSentinelAlerts(ranked);
+    expect(alerts.some((a) => a.rule === 'PEG_OR_DISPERSION' && a.severity === 'CRITICAL')).toBe(true);
+    expect(alerts.some((a) => a.rule === 'HIGH_CONCENTRATION')).toBe(true);
+    expect(alerts.some((a) => a.rule === 'LOW_LIQUIDITY' && a.severity === 'CRITICAL')).toBe(true);
   });
 });

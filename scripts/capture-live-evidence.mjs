@@ -67,6 +67,9 @@ results.push({ label: 'RWA Quotes Latest (Aggregates + Tokens + TradFi)', requir
 const infoRes = await callCmc(`/v5/real-world-assets/info?rwa_id=${rwaIdParam}`);
 results.push({ label: 'RWA Static Metadata Info', required: true, ...infoRes });
 
+const histRes = await callCmc('/v5/real-world-assets/quotes/historical?rwa_id=1&count=14&interval=daily');
+results.push({ label: 'RWA 14-Day Historical Quotes', required: true, ...histRes });
+
 const issuersListRes = await callCmc('/v5/real-world-assets/issuers/list?limit=15');
 results.push({ label: 'RWA Issuers List', required: true, ...issuersListRes });
 
@@ -107,11 +110,11 @@ const sections = results.map((r) => {
 });
 
 const markdown = [
-  '# CoinMarketCap API Evidence (8 Live Endpoints)',
+  '# CoinMarketCap API Evidence (9 Live Endpoints)',
   '',
   `> **Live Capture Status:** VERIFIED LIVE CAPTURE (${capturedAt})`,
   '',
-  '## Live Capture Summary (6 `/v5/real-world-assets/*` + 2 `/v1/*` Endpoints)',
+  '## Live Capture Summary (7 `/v5/real-world-assets/*` + 2 `/v1/*` Endpoints)',
   '',
   '| Endpoint Purpose | Path | Status | Latency | Credit Cost |',
   '|---|---|---|---|---|',

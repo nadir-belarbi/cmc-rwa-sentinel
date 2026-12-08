@@ -8,9 +8,9 @@
 ## Judge Quickstart (5 Lines)
 1. **Live URL:** Open https://cmc-rwa-sentinel.onrender.com/ (auto-defaults to Live CMC v5 RWA API when `CMC_API_KEY` is configured on Render; full-width red `DEMO DATA — NOT LIVE` alert if absent in production).
 2. **Proof Drawer & Issuers:** Click **Live API Proof** to inspect live `/v5/real-world-assets/*` endpoints, HTTP 200 statuses, latencies, credit costs, and redacted JSON; click any asset row for `tokens[]` + `/v5/real-world-assets/info` provenance, or click any issuer in the **Issuers Directory** to fetch `/v5/real-world-assets/issuers?issuer_id=...` live.
-3. **Verify Locally:** Run `npm ci && npm run verify` → expects exit code `0` (`0` leaks across repo + `web/dist`, strict `tsc` + Vite build, 55+ Vitest tests passing).
-4. **MCP Stdio Server:** Run `echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | node mcp/dist/index.js` while the server is running.
-5. **Expected Output:** JSON-RPC 2.0 response listing 4 tools: `get_rwa_rankings`, `get_rwa_issuers`, `get_rwa_global_metrics`, and `get_cmc_api_budget`.
+3. **Verify Locally:** Run `npm ci && npm run verify` → expects exit code `0` (`0` leaks across repo + `web/dist` + git history, strict `tsc` + Vite build, 70+ Vitest tests passing).
+4. **Hosted HTTP MCP (Zero Setup):** Run `curl -s -X POST https://cmc-rwa-sentinel.onrender.com/api/mcp -H "Content-Type: application/json" -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'` (or stdio `node mcp/dist/index.js`).
+5. **Expected Output:** JSON-RPC 2.0 response listing 5 tools: `get_rwa_rankings`, `get_rwa_issuers`, `get_rwa_historical`, `get_rwa_global_metrics`, and `get_cmc_api_budget`.
 
 ## Architecture
 
@@ -23,15 +23,16 @@ flowchart LR
   API -->|"Redacted Proof Records + Peg/Liquidity Engine"| UI
 ```
 
-## All 8 CoinMarketCap Pro API Endpoints Used (Basic-Tier Verified)
+## All 9 CoinMarketCap Pro API Endpoints Used (Basic-Tier Verified)
 1. `GET /v5/real-world-assets/map` (0 credits) — resolves user tickers (`?extraSymbols=`) to stable `rwa_id`s.
 2. `GET /v5/real-world-assets/assets/list` (1 credit) — paginated screener across all 7,900+ tokenized RWAs and all 6 official `asset_type` values (`stock`, `commodity`, `currency`, `government_security`, `etf`, `real_estate`).
 3. `GET /v5/real-world-assets/quotes/latest` (1 credit) — aggregate tokenized metrics, underlying `tokens[]` (with null-safe `issuer_name` guards), and `tradfi_markets[]` references.
-4. `GET /v5/real-world-assets/info` (1 credit, 24h TTL) — static provenance metadata (`primary_exchange`, `industry`, `founded`, `employees`, `cik`, `website`, `about.description`).
-5. `GET /v5/real-world-assets/issuers/list` (1 credit) — tokenized asset issuer concentration directory.
-6. `GET /v5/real-world-assets/issuers?issuer_id=...` (1 credit) — on-demand single-issuer dossier listing all issued tokens.
-7. `GET /v1/global-metrics/quotes/latest` (1 credit) — global crypto market cap & BTC dominance for RWA market share context.
-8. `GET /v1/key/info` (0 credits) — live monthly credit telemetry (`credit_limit_monthly`, `credits_used`, `credits_left`).
+4. `GET /v5/real-world-assets/quotes/historical` (1 credit, 5m TTL) — 14-day daily historical tokenized price, market cap, return %, and annualized volatility charts.
+5. `GET /v5/real-world-assets/info` (1 credit, 24h TTL) — static provenance metadata (`primary_exchange`, `industry`, `founded`, `employees`, `cik`, `website`, `about.description`).
+6. `GET /v5/real-world-assets/issuers/list` (1 credit) — tokenized asset issuer concentration directory & 1-click Issuer Outage Fire-Drill simulator.
+7. `GET /v5/real-world-assets/issuers?issuer_id=...` (1 credit) — on-demand single-issuer dossier listing all issued tokens.
+8. `GET /v1/global-metrics/quotes/latest` (1 credit) — global crypto market cap & BTC dominance for RWA market share context.
+9. `GET /v1/key/info` (0 credits) — live monthly credit telemetry (`credit_limit_monthly`, `credits_used`, `credits_left`).
 
 ## Deterministic Liquidity, Peg Spread & Risk Formula
 - **Turnover Component (0–60 pts):** `min(60, (tokenizedVolume24hUsd / tokenizedMarketCapUsd) * 600)`

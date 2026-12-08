@@ -83,9 +83,12 @@ export function ApiProofDrawer({ open, onClose, proofs }: ApiProofDrawerProps) {
                     </span>
                   </div>
                 </div>
-                <p className="mb-2 text-[11px] text-slate-500">
+                <p className="mb-1 text-[11px] text-slate-500">
                   {proof.timestamp} · source: {proof.source}
                   {proof.cached ? ' · cached' : ''}
+                </p>
+                <p className="mb-2 break-all font-mono text-[10px] text-emerald-400/90">
+                  sha256: {proof.receiptSha256}
                 </p>
                 <pre className="max-h-56 overflow-auto rounded-lg bg-slate-950 p-3 text-xs text-slate-300">
                   {JSON.stringify(proof.sanitizedPayload, null, 2)}

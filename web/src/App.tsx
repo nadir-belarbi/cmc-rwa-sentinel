@@ -7,6 +7,7 @@ import { IssuersDirectoryPanel } from './components/IssuersDirectoryPanel';
 import { McpLiveInspector } from './components/McpLiveInspector';
 import { RiskScatterChart } from './components/RiskScatterChart';
 import { RwaRankingsTable } from './components/RwaRankingsTable';
+import { SentinelAlertsPanel } from './components/SentinelAlertsPanel';
 import type {
   ApiProofRecord,
   DataMode,
@@ -28,6 +29,7 @@ export default function App() {
   const [selectedAsset, setSelectedAsset] = useState<RankedRwaAsset | null>(null);
   const [selectedIssuer, setSelectedIssuer] = useState<RwaIssuerDetail | null>(null);
   const [loadingIssuerId, setLoadingIssuerId] = useState<string | null>(null);
+  const [offlineIssuerNames, setOfflineIssuerNames] = useState<string[]>([]);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [mcpOpen, setMcpOpen] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -72,6 +74,10 @@ export default function App() {
     void loadDashboard(preferredMode, assetTypeFilter, extraSymbolsQuery);
   }, [loadDashboard, preferredMode, assetTypeFilter, extraSymbolsQuery]);
 
+  const handleProofsUpdated = useCallback((proofs: ApiProofRecord[]) => {
+    setData((prev) => (prev ? { ...prev, proofs } : prev));
+  }, []);
+
   const handleSelectIssuer = useCallback(
     async (issuerId: string) => {
       setLoadingIssuerId(issuerId);
@@ -85,7 +91,7 @@ export default function App() {
         }
         setSelectedIssuer(json.issuer);
         if (json.proofs) {
-          setData((prev) => (prev ? { ...prev, proofs: json.proofs! } : prev));
+          handleProofsUpdated(json.proofs);
         }
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load issuer dossier');
@@ -93,8 +99,14 @@ export default function App() {
         setLoadingIssuerId(null);
       }
     },
-    [preferredMode]
+    [preferredMode, handleProofsUpdated]
   );
+
+  const handleToggleOfflineIssuer = useCallback((issuerName: string) => {
+    setOfflineIssuerNames((prev) =>
+      prev.includes(issuerName) ? prev.filter((n) => n !== issuerName) : [...prev, issuerName]
+    );
+  }, []);
 
   const filteredAssets = useMemo(() => {
     if (!data) return [];
@@ -135,7 +147,7 @@ export default function App() {
                 : 'Demo Mode — Serving deterministic Zero-Key v5 RWA fixture data (configure CMC_API_KEY for Live Mode)'}
             </span>
             <span className="font-mono opacity-80">
-              source: {data.source} · budget: {data.budget.telemetrySource}
+              source: {data.source} · portfolio HHI: {data.portfolioIssuerHhi.toLocaleString()} · budget: {data.budget.telemetrySource}
             </span>
           </div>
         )}
@@ -185,7 +197,7 @@ export default function App() {
                     : '—'}
                 </p>
                 <p className="mt-0.5 text-[11px] text-slate-500">
-                  {data ? `${data.globalMetrics.activeCryptocurrencies.toLocaleString()} active assets` : ''}
+                  {data ? `Portfolio Issuer HHI: ${data.portfolioIssuerHhi.toLocaleString()}` : ''}
                 </p>
               </div>
               <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4">
@@ -201,6 +213,7 @@ export default function App() {
           )}
         </section>
 
+        {data && <SentinelAlertsPanel alerts={data.alerts} activeMode={activeMode} />}
         {data && <CategoryBreakdownBar assets={data.assets} />}
         {data && <RiskScatterChart assets={filteredAssets} onSelectAsset={(a) => setSelectedAsset(a)} />}
 
@@ -220,15 +233,24 @@ export default function App() {
         {data && (
           <IssuersDirectoryPanel
             issuers={data.issuers}
+            assets={data.assets}
             totalIssuersCount={data.totalIssuersCount}
             selectedIssuer={selectedIssuer}
             loadingIssuerId={loadingIssuerId}
+            offlineIssuerNames={offlineIssuerNames}
+            onToggleOfflineIssuer={handleToggleOfflineIssuer}
+            onResetOutage={() => setOfflineIssuerNames([])}
             onSelectIssuer={(id) => void handleSelectIssuer(id)}
           />
         )}
       </main>
 
-      <AssetDetailDrawer asset={selectedAsset} onClose={() => setSelectedAsset(null)} />
+      <AssetDetailDrawer
+        asset={selectedAsset}
+        activeMode={activeMode}
+        onProofsUpdated={handleProofsUpdated}
+        onClose={() => setSelectedAsset(null)}
+      />
       <McpLiveInspector open={mcpOpen} activeMode={activeMode} onClose={() => setMcpOpen(false)} />
       <ApiProofDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} proofs={data?.proofs ?? []} />
     </div>

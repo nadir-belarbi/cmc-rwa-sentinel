@@ -6,13 +6,24 @@ describe('MCP RWA Tools (CMC v5)', () => {
     vi.unstubAllGlobals();
   });
 
-  it('exposes all 4 expected MCP tool definitions', () => {
+  it('exposes all 5 expected MCP tool definitions', () => {
     expect(CMC_RWA_MCP_TOOLS.map((t) => t.name)).toEqual([
       'get_rwa_rankings',
       'get_rwa_issuers',
+      'get_rwa_historical',
       'get_rwa_global_metrics',
       'get_cmc_api_budget'
     ]);
+  });
+
+  it('invokes get_rwa_historical against /api/rwa/historical/:rwaId', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ history: { rwaId: 1, points: [] } }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const res = (await invokeCmcRwaTool('get_rwa_historical', { rwa_id: '1', days: '14', mode: 'demo' }, 'http://localhost:3001')) as {
+      history: { rwaId: number };
+    };
+    expect(fetchMock).toHaveBeenCalledWith('http://localhost:3001/api/rwa/historical/1?days=14&mode=demo');
+    expect(res.history.rwaId).toBe(1);
   });
 
   it('invokes get_cmc_api_budget against /api/health', async () => {
@@ -101,7 +112,7 @@ describe('MCP RWA Tools (CMC v5)', () => {
     expect(initRes?.result).toMatchObject({ serverInfo: { name: 'cmc-rwa-sentinel', version: '2.0.0' } });
 
     const listRes = await handleMcpJsonRpcRequest({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
-    expect((listRes?.result as { tools: unknown[] }).tools).toHaveLength(4);
+    expect((listRes?.result as { tools: unknown[] }).tools).toHaveLength(5);
 
     vi.stubGlobal(
       'fetch',

@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { describe, expect, it } from 'vitest';
 import { CmcClient } from '../src/cmcClient.js';
-import { createApp } from '../src/index.js';
+import { createApp, isSafeWebhookUrl } from '../src/index.js';
 
 interface MockResponse {
   statusCode: number;
@@ -12,13 +12,15 @@ interface MockResponse {
 async function dispatch(
   app: ReturnType<typeof createApp>,
   method: string,
-  url: string
+  url: string,
+  body?: unknown
 ): Promise<MockResponse> {
   return new Promise((resolve, reject) => {
     const req = new EventEmitter() as unknown as Record<string, unknown>;
     req.method = method;
     req.url = url;
-    req.headers = {};
+    req.headers = body !== undefined ? { 'content-type': 'application/json' } : {};
+    req.body = body;
     req.socket = { remoteAddress: '127.0.0.1' };
     req.ip = '127.0.0.1';
 
@@ -81,11 +83,11 @@ describe('Express API routes & security middleware (CMC v5 RWA)', () => {
     expect((await dispatch(app, 'GET', '/api/health')).statusCode).toBe(429);
   });
 
-  it('GET /api/mcp/tools returns all 4 MCP tool schemas', async () => {
+  it('GET /api/mcp/tools returns all 5 MCP tool schemas', async () => {
     const app = createApp(new CmcClient({ apiKey: '' }));
     const res = await dispatch(app, 'GET', '/api/mcp/tools');
     expect(res.statusCode).toBe(200);
-    expect((res.body as { tools: unknown[] }).tools).toHaveLength(4);
+    expect((res.body as { tools: unknown[] }).tools).toHaveLength(5);
   });
 
   it('GET /api/rwa/dashboard rejects invalid mode, invalid asset_type, or invalid extraSymbols with 400', async () => {
@@ -171,5 +173,56 @@ describe('Express API routes & security middleware (CMC v5 RWA)', () => {
     const res = await dispatch(app, 'GET', '/api/rwa/dashboard?extraSymbols=gold,aapl');
     expect(res.statusCode).toBe(200);
     expect((res.body as { extraSymbols: string[] }).extraSymbols).toEqual(['GOLD', 'AAPL']);
+  });
+
+  it('GET /api/rwa/historical/:rwaId returns 14-day historical series and rejects invalid rwaId', async () => {
+    const app = createApp(new CmcClient({ apiKey: '' }));
+    const ok = await dispatch(app, 'GET', '/api/rwa/historical/1?days=14');
+    expect(ok.statusCode).toBe(200);
+    expect((ok.body as { history: { points: unknown[]; receiptSha256: string } }).history.points).toHaveLength(14);
+    expect((ok.body as { history: { receiptSha256: string } }).history.receiptSha256).toMatch(/^[a-f0-9]{64}$/);
+
+    const bad = await dispatch(app, 'GET', '/api/rwa/historical/abc');
+    expect(bad.statusCode).toBe(400);
+  });
+
+  it('POST /api/mcp handles initialize, tools/list (5 tools), tools/call, and invalid JSON-RPC', async () => {
+    const app = createApp(new CmcClient({ apiKey: '' }));
+    const init = await dispatch(app, 'POST', '/api/mcp', { jsonrpc: '2.0', id: 1, method: 'initialize' });
+    expect(init.statusCode).toBe(200);
+    expect((init.body as { result: { serverInfo: { name: string } } }).result.serverInfo.name).toBe('cmc-rwa-sentinel');
+
+    const list = await dispatch(app, 'POST', '/api/mcp', { jsonrpc: '2.0', id: 2, method: 'tools/list' });
+    expect((list.body as { result: { tools: unknown[] } }).result.tools).toHaveLength(5);
+
+    const callHist = await dispatch(app, 'POST', '/api/mcp', {
+      jsonrpc: '2.0',
+      id: 3,
+      method: 'tools/call',
+      params: { name: 'get_rwa_historical', arguments: { rwa_id: '1', days: '7', mode: 'demo' } }
+    });
+    expect(callHist.statusCode).toBe(200);
+    expect((callHist.body as { result: { content: Array<{ text: string }> } }).result.content[0].text).toContain('receiptSha256');
+
+    const invalid = await dispatch(app, 'POST', '/api/mcp', { bad: true });
+    expect(invalid.statusCode).toBe(400);
+  });
+
+  it('POST /api/alerts/test returns alert digest preview and strictly blocks SSRF webhook URLs', async () => {
+    expect(isSafeWebhookUrl('https://discord.com/api/webhooks/123/abc')).toBe(true);
+    expect(isSafeWebhookUrl('http://discord.com/api/webhooks/123/abc')).toBe(false);
+    expect(isSafeWebhookUrl('https://localhost/hook')).toBe(false);
+    expect(isSafeWebhookUrl('https://127.0.0.1/hook')).toBe(false);
+    expect(isSafeWebhookUrl('https://169.254.169.254/latest/meta-data')).toBe(false);
+    expect(isSafeWebhookUrl('https://10.0.0.1/internal')).toBe(false);
+
+    const app = createApp(new CmcClient({ apiKey: '' }));
+    const preview = await dispatch(app, 'POST', '/api/alerts/test', { mode: 'demo' });
+    expect(preview.statusCode).toBe(200);
+    expect((preview.body as { dispatched: boolean; preview: { content: string } }).dispatched).toBe(false);
+    expect((preview.body as { preview: { content: string } }).preview.content).toContain('CMC RWA Sentinel Alert Digest');
+
+    const ssrf = await dispatch(app, 'POST', '/api/alerts/test', { webhookUrl: 'https://127.0.0.1/steal' });
+    expect(ssrf.statusCode).toBe(400);
   });
 });

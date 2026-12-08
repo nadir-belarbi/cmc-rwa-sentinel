@@ -52,6 +52,18 @@ export const CMC_RWA_MCP_TOOLS: McpToolDefinition[] = [
     }
   },
   {
+    name: 'get_rwa_historical',
+    description: 'Fetch 14-day daily historical tokenized price, market cap, return %, and volatility from /v5/real-world-assets/quotes/historical.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        rwa_id: { type: 'string', description: 'Numeric CMC rwa_id (e.g. 1 for Gold)' },
+        days: { type: 'string', description: 'Optional days (2-30, default 14)' },
+        mode: { type: 'string', description: 'Optional mode override: live or demo' }
+      }
+    }
+  },
+  {
     name: 'get_rwa_global_metrics',
     description: 'Fetch CoinMarketCap global market cap, 24h volume, and BTC dominance.',
     inputSchema: {
@@ -89,6 +101,17 @@ export async function invokeCmcRwaTool(
       : `${serverBaseUrl}/api/rwa/issuers${modeQuery}`;
     const res = await fetch(url);
     if (!res.ok) throw new Error(`Issuers fetch failed: HTTP ${res.status}`);
+    return res.json();
+  }
+
+  if (toolName === 'get_rwa_historical') {
+    const rwaId = args.rwa_id ?? '1';
+    const params = new URLSearchParams();
+    if (args.days) params.set('days', args.days);
+    if (args.mode) params.set('mode', args.mode);
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    const res = await fetch(`${serverBaseUrl}/api/rwa/historical/${encodeURIComponent(rwaId)}${qs}`);
+    if (!res.ok) throw new Error(`Historical fetch failed: HTTP ${res.status}`);
     return res.json();
   }
 

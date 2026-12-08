@@ -1,6 +1,8 @@
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { BudgetStore } from './budgetStore.js';
+import { computeHistoricalStats } from './riskEngine.js';
 import {
   VALID_RWA_ASSET_TYPES,
   type ApiProofRecord,
@@ -11,6 +13,8 @@ import {
   type RateLimitBudget,
   type RawRwaAsset,
   type RwaAssetType,
+  type RwaHistoricalPoint,
+  type RwaHistoricalResponse,
   type RwaInfoMetadata,
   type RwaIssuerDetail,
   type RwaIssuerSummary,
@@ -465,11 +469,18 @@ export class CmcClient {
     }
   }
 
-  private recordProof(proof: ApiProofRecord): void {
-    this.proofs.unshift(proof);
+  private recordProof(proof: Omit<ApiProofRecord, 'receiptSha256'>): ApiProofRecord {
+    const receiptSha256 = createHash('sha256')
+      .update(
+        `${proof.endpoint}|${proof.status}|${proof.timestamp}|${proof.mode}|${proof.source}|${JSON.stringify(proof.sanitizedPayload)}`
+      )
+      .digest('hex');
+    const full: ApiProofRecord = { ...proof, receiptSha256 };
+    this.proofs.unshift(full);
     if (this.proofs.length > 20) {
       this.proofs.length = 20;
     }
+    return full;
   }
 
   private async requestCmc<T>(
@@ -787,6 +798,108 @@ export class CmcClient {
       })),
       mode: 'live',
       source: 'coinmarketcap-v5-rwa'
+    };
+  }
+
+  public async fetchRwaHistorical(
+    rwaId: number,
+    daysInput = 14,
+    preferredMode?: DataMode
+  ): Promise<RwaHistoricalResponse> {
+    if (!Number.isInteger(rwaId) || rwaId <= 0) {
+      throw new CmcApiError({
+        status: 400,
+        endpoint: 'rwa-historical',
+        cmcErrorCode: 'INVALID_RWA_ID',
+        message: `Invalid rwa_id "${rwaId}". Expected a positive integer.`
+      });
+    }
+    const days = Math.min(30, Math.max(2, Math.floor(daysInput)));
+    const mode = this.resolveMode(preferredMode);
+
+    if (mode === 'demo') {
+      const demo = DEMO_ASSETS.find((a) => a.rwaId === rwaId) ?? DEMO_ASSETS[0];
+      const basePrice = demo.averageTokenizedPriceUsd;
+      const baseCap = demo.tokenizedMarketCapUsd;
+      const baseVol = demo.tokenizedVolume24hUsd;
+      const now = Date.now();
+      const points: RwaHistoricalPoint[] = Array.from({ length: days }, (_, idx) => {
+        const dayOffset = days - 1 - idx;
+        const drift = 1 + Math.sin((idx + rwaId) * 0.6) * 0.018 + (idx - days / 2) * 0.0025;
+        return {
+          timestamp: new Date(now - dayOffset * 86_400_000).toISOString(),
+          priceUsd: Math.round(basePrice * drift * 100) / 100,
+          marketCapUsd: Math.round(baseCap * drift),
+          volume24hUsd: Math.round(baseVol * (0.85 + ((idx * 37) % 30) / 100))
+        };
+      });
+      const stats = computeHistoricalStats(points);
+      const proof = this.recordProof({
+        id: `${Date.now()}-demo-hist`,
+        endpoint: `/v5/real-world-assets/quotes/historical?rwa_id=${rwaId}&count=${days}&interval=daily`,
+        status: 200,
+        latencyMs: 1,
+        timestamp: new Date().toISOString(),
+        mode: 'demo',
+        source: 'demo-fixture',
+        cached: false,
+        creditCost: 0,
+        sanitizedPayload: { source: 'demo-fixture', rwa_id: rwaId, points: points.length }
+      });
+      return {
+        rwaId: demo.rwaId,
+        symbol: demo.symbol,
+        name: demo.name,
+        days,
+        points,
+        ...stats,
+        mode: 'demo',
+        source: 'demo-fixture',
+        receiptSha256: proof.receiptSha256
+      };
+    }
+
+    interface CmcV5HistoricalResponse {
+      data?: {
+        rwa_assets?: Array<{
+          rwa_id?: number | string;
+          symbol?: string;
+          name?: string;
+          quotes?: Array<{
+            timestamp?: string;
+            average_tokenized_price?: number | string | null;
+            tokenized_market_cap?: number | string | null;
+            tokenized_volume_24h?: number | string | null;
+          }>;
+        }>;
+      };
+    }
+
+    const endpoint = `/v5/real-world-assets/quotes/historical?rwa_id=${rwaId}&count=${days}&interval=daily`;
+    const { data } = await this.requestCmc<CmcV5HistoricalResponse>(endpoint, 300_000);
+    const asset = data.data?.rwa_assets?.[0];
+    const points: RwaHistoricalPoint[] = (asset?.quotes ?? []).map((q) => ({
+      timestamp: q.timestamp ?? new Date().toISOString(),
+      priceUsd: toFiniteNumber(q.average_tokenized_price),
+      marketCapUsd: toFiniteNumber(q.tokenized_market_cap),
+      volume24hUsd: toFiniteNumber(q.tokenized_volume_24h)
+    }));
+    const stats = computeHistoricalStats(points);
+    const latestProof = this.proofs.find((p) => p.endpoint === endpoint);
+    const receiptSha256 =
+      latestProof?.receiptSha256 ??
+      createHash('sha256').update(`${endpoint}|${points.length}|${points[points.length - 1]?.timestamp ?? ''}`).digest('hex');
+
+    return {
+      rwaId: toFiniteNumber(asset?.rwa_id, rwaId),
+      symbol: (asset?.symbol ?? `RWA-${rwaId}`).toUpperCase(),
+      name: asset?.name ?? `RWA #${rwaId}`,
+      days,
+      points,
+      ...stats,
+      mode: 'live',
+      source: 'coinmarketcap-v5-rwa',
+      receiptSha256
     };
   }
 

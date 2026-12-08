@@ -396,6 +396,42 @@ describe('CmcClient (CMC v5 RWA)', () => {
     expect(client.getProofs().some((p) => p.endpoint.includes('/v5/real-world-assets/map') && p.status === 400)).toBe(true);
   });
 
+  it('attaches 64-hex SHA-256 verifiable receipt hashes to every proof record and fetches historical series', async () => {
+    const demoClient = new CmcClient({ apiKey: '' });
+    const demoHist = await demoClient.fetchRwaHistorical(1, 14, 'demo');
+    expect(demoHist.points).toHaveLength(14);
+    expect(demoHist.receiptSha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(demoClient.getProofs()[0].receiptSha256).toMatch(/^[a-f0-9]{64}$/);
+    await expect(demoClient.fetchRwaHistorical(-5)).rejects.toThrow(CmcApiError);
+
+    const liveFetch = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        status: { credit_count: 1 },
+        data: {
+          rwa_assets: [
+            {
+              rwa_id: 1,
+              symbol: 'GOLD',
+              name: 'Gold',
+              quotes: [
+                { timestamp: '2026-11-25T00:00:00.000Z', average_tokenized_price: 3500, tokenized_market_cap: 4_000_000_000, tokenized_volume_24h: 200_000_000 },
+                { timestamp: '2026-11-26T00:00:00.000Z', average_tokenized_price: 3675, tokenized_market_cap: 4_200_000_000, tokenized_volume24h: 210_000_000 }
+              ]
+            }
+          ]
+        }
+      })
+    })) as unknown as typeof fetch;
+
+    const liveClient = new CmcClient({ apiKey: 'hist-live-key', fetcher: liveFetch });
+    const liveHist = await liveClient.fetchRwaHistorical(1, 14);
+    expect(liveHist.mode).toBe('live');
+    expect(liveHist.periodReturnPct).toBe(5);
+    expect(liveHist.receiptSha256).toMatch(/^[a-f0-9]{64}$/);
+  });
+
   it.skipIf(!process.env.CMC_API_KEY)('live CMC v5 RWA integration test (runs only when CMC_API_KEY is set)', async () => {
     const client = new CmcClient({ apiKey: process.env.CMC_API_KEY });
     const [rwa, issuers] = await Promise.all([client.fetchRwaAssets({ limit: 5 }), client.fetchIssuersList()]);

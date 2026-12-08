@@ -14,6 +14,18 @@ function makeMockDashboard(overrides: Partial<RwaDashboardResponse> = {}): RwaDa
     extraSymbols: [],
     totalUniverseSize: 7942,
     totalIssuersCount: 25,
+    portfolioIssuerHhi: 4200,
+    alerts: [
+      {
+        id: 'hhi-3',
+        severity: 'WARNING',
+        rule: 'HIGH_CONCENTRATION',
+        rwaId: 3,
+        symbol: 'AAPL',
+        message: 'AAPL single-issuer concentration HHI 10,000 (Backed Assets)',
+        metricValue: 10000
+      }
+    ],
     totalRwaMarketCapUsd: 7_093_511_861,
     totalRwaVolume24hUsd: 450_831_511,
     rwaShareOfCryptoPct: 0.419,
@@ -46,6 +58,7 @@ function makeMockDashboard(overrides: Partial<RwaDashboardResponse> = {}): RwaDa
         source: 'demo-fixture',
         cached: false,
         creditCost: 0,
+        receiptSha256: 'a'.repeat(64),
         sanitizedPayload: { status: { error_code: 0 }, key: '[REDACTED]' }
       }
     ],
@@ -74,6 +87,9 @@ function makeMockDashboard(overrides: Partial<RwaDashboardResponse> = {}): RwaDa
         pegSpreadPct: 0.09,
         pegStatus: 'TIGHT_PEG',
         maxTokenDispersionPct: 0.04,
+        issuerHhi: 10000,
+        issuerConcentrationTier: 'CONCENTRATED',
+        dominantIssuerName: 'Paxos',
         riskTier: 'LOW',
         marketSharePct: 99.2,
         rank: 1
@@ -102,6 +118,9 @@ function makeMockDashboard(overrides: Partial<RwaDashboardResponse> = {}): RwaDa
         pegSpreadPct: 0.33,
         pegStatus: 'TIGHT_PEG',
         maxTokenDispersionPct: 0.13,
+        issuerHhi: 10000,
+        issuerConcentrationTier: 'CONCENTRATED',
+        dominantIssuerName: 'Backed Assets',
         riskTier: 'LOW',
         marketSharePct: 0.8,
         rank: 2
@@ -225,5 +244,34 @@ describe('CMC RWA Sentinel Web UI (v5 RWA)', () => {
     fireEvent.click(screen.getByRole('button', { name: /MCP Inspector/i }));
     expect(screen.getByRole('dialog', { name: 'MCP Live Inspector' })).toBeTruthy();
     expect(screen.getByText('get_rwa_issuers')).toBeTruthy();
+    expect(screen.getByText('get_rwa_historical')).toBeTruthy();
+  });
+
+  it('activates 1-click Issuer Outage Fire-Drill and previews Sentinel Alert Digest', async () => {
+    const fetchMock = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.includes('/api/alerts/test')) {
+        return new Response(
+          JSON.stringify({ dispatched: false, alertCount: 1, preview: { content: 'Alert Digest Preview OK' } }),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify(makeMockDashboard()), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<App />);
+    await waitFor(() => expect(screen.getByText('Backed Assets')).toBeTruthy());
+
+    // Trigger 1-click Issuer Outage Fire-Drill for Backed Assets
+    fireEvent.click(screen.getByRole('button', { name: 'Simulate outage for Backed Assets' }));
+    expect(screen.getByText(/Issuer Outage Fire-Drill Active: Backed Assets marked OFFLINE/i)).toBeTruthy();
+    expect(screen.getByText(/Frozen Cap at Risk/i)).toBeTruthy();
+
+    // Trigger Sentinel Alert Digest preview
+    fireEvent.click(screen.getByRole('button', { name: /Preview Alert Digest/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Alert Digest Preview OK/i)).toBeTruthy();
+    });
   });
 });

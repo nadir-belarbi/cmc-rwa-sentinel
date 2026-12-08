@@ -10,6 +10,7 @@ export const VALID_RWA_ASSET_TYPES = [
 export type RwaAssetType = (typeof VALID_RWA_ASSET_TYPES)[number];
 export type RiskTier = 'LOW' | 'MEDIUM' | 'HIGH';
 export type PegStatus = 'TIGHT_PEG' | 'MILD_SPREAD' | 'PEG_ANOMALY' | 'N/A';
+export type ConcentrationTier = 'DIVERSIFIED' | 'MODERATE' | 'CONCENTRATED';
 export type DataMode = 'live' | 'demo';
 export type DataSource = 'coinmarketcap-v5-rwa' | 'demo-fixture';
 export type TelemetrySource = 'cmc-key-info' | 'local-estimate';
@@ -69,6 +70,36 @@ export interface RwaIssuerDetail {
   source: DataSource;
 }
 
+export interface RwaHistoricalPoint {
+  timestamp: string;
+  priceUsd: number;
+  marketCapUsd: number;
+  volume24hUsd: number;
+}
+
+export interface RwaHistoricalResponse {
+  rwaId: number;
+  symbol: string;
+  name: string;
+  days: number;
+  points: RwaHistoricalPoint[];
+  periodReturnPct: number | null;
+  annualizedVolPct: number | null;
+  mode: DataMode;
+  source: DataSource;
+  receiptSha256: string;
+}
+
+export interface SentinelAlertItem {
+  id: string;
+  severity: 'CRITICAL' | 'WARNING';
+  rule: 'HIGH_CONCENTRATION' | 'PEG_OR_DISPERSION' | 'LOW_LIQUIDITY';
+  rwaId: number;
+  symbol: string;
+  message: string;
+  metricValue: number;
+}
+
 export interface RawRwaAsset {
   rwaId: number;
   symbol: string;
@@ -94,6 +125,9 @@ export interface RankedRwaAsset extends RawRwaAsset {
   pegSpreadPct: number | null;
   pegStatus: PegStatus;
   maxTokenDispersionPct: number | null;
+  issuerHhi: number;
+  issuerConcentrationTier: ConcentrationTier;
+  dominantIssuerName: string | null;
   riskTier: RiskTier;
   marketSharePct: number;
   rank: number;
@@ -117,6 +151,7 @@ export interface ApiProofRecord {
   source: DataSource;
   cached: boolean;
   creditCost: number;
+  receiptSha256: string;
   sanitizedPayload: unknown;
 }
 
@@ -144,6 +179,8 @@ export interface RwaDashboardResponse {
   extraSymbols: string[];
   totalUniverseSize: number;
   totalIssuersCount: number;
+  portfolioIssuerHhi: number;
+  alerts: SentinelAlertItem[];
   assets: RankedRwaAsset[];
   issuers: RwaIssuerSummary[];
   globalMetrics: GlobalMetrics;

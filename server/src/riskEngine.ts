@@ -1,4 +1,13 @@
-import type { PegStatus, RankedRwaAsset, RawRwaAsset, RiskTier, RwaTokenInstance } from './types.js';
+import type {
+  ConcentrationTier,
+  PegStatus,
+  RankedRwaAsset,
+  RawRwaAsset,
+  RiskTier,
+  RwaHistoricalPoint,
+  RwaTokenInstance,
+  SentinelAlertItem
+} from './types.js';
 
 export interface LiquidityBreakdown {
   turnoverComponent: number;
@@ -9,6 +18,17 @@ export interface LiquidityBreakdown {
 export interface PegSpreadResult {
   pegSpreadPct: number | null;
   pegStatus: PegStatus;
+}
+
+export interface IssuerHhiResult {
+  issuerHhi: number;
+  issuerConcentrationTier: ConcentrationTier;
+  dominantIssuerName: string | null;
+}
+
+export interface HistoricalStats {
+  periodReturnPct: number | null;
+  annualizedVolPct: number | null;
 }
 
 /**
@@ -34,9 +54,6 @@ export function computeLiquidityScore(volume24hUsd: number, marketCapUsd: number
 
 /**
  * Compares aggregate tokenized RWA price against TradFi reference price when available.
- * - Tight Peg: |spread| <= 0.5%
- * - Mild Spread: 0.5% < |spread| <= 2.0%
- * - Peg Anomaly: |spread| > 2.0%
  */
 export function computePegSpread(tokenizedPriceUsd: number, tradfiPriceUsd: number | null): PegSpreadResult {
   if (
@@ -78,6 +95,78 @@ export function computeTokenDispersion(
 }
 
 /**
+ * Computes Herfindahl-Hirschman Index (0-10,000) of issuer concentration across underlying tokens.
+ * Uses market cap weights when available, falling back to equal-weight token counts.
+ */
+export function computeIssuerHhi(tokens: readonly RwaTokenInstance[]): IssuerHhiResult {
+  if (tokens.length === 0) {
+    return { issuerHhi: 10_000, issuerConcentrationTier: 'CONCENTRATED', dominantIssuerName: null };
+  }
+
+  const byIssuerCap = new Map<string, number>();
+  let totalCap = 0;
+  for (const t of tokens) {
+    const cap = t.marketCapUsd !== null && Number.isFinite(t.marketCapUsd) && t.marketCapUsd > 0 ? t.marketCapUsd : 0;
+    if (cap > 0) {
+      byIssuerCap.set(t.issuerName, (byIssuerCap.get(t.issuerName) ?? 0) + cap);
+      totalCap += cap;
+    }
+  }
+
+  const weights = new Map<string, number>();
+  if (totalCap > 0) {
+    for (const [issuer, cap] of byIssuerCap.entries()) {
+      weights.set(issuer, cap / totalCap);
+    }
+  } else {
+    for (const t of tokens) {
+      weights.set(t.issuerName, (weights.get(t.issuerName) ?? 0) + 1 / tokens.length);
+    }
+  }
+
+  let hhi = 0;
+  let dominantIssuerName: string | null = null;
+  let maxShare = -1;
+  for (const [issuer, share] of weights.entries()) {
+    hhi += (share * 100) ** 2;
+    if (share > maxShare) {
+      maxShare = share;
+      dominantIssuerName = issuer;
+    }
+  }
+
+  const roundedHhi = Math.min(10_000, Math.round(hhi));
+  const issuerConcentrationTier: ConcentrationTier =
+    roundedHhi < 2500 ? 'DIVERSIFIED' : roundedHhi <= 5000 ? 'MODERATE' : 'CONCENTRATED';
+
+  return { issuerHhi: roundedHhi, issuerConcentrationTier, dominantIssuerName };
+}
+
+/**
+ * Computes period return % and annualized daily volatility % from historical daily points.
+ */
+export function computeHistoricalStats(points: readonly RwaHistoricalPoint[]): HistoricalStats {
+  const valid = points.filter((p) => Number.isFinite(p.priceUsd) && p.priceUsd > 0);
+  if (valid.length < 2) {
+    return { periodReturnPct: null, annualizedVolPct: null };
+  }
+
+  const first = valid[0].priceUsd;
+  const last = valid[valid.length - 1].priceUsd;
+  const periodReturnPct = Math.round(((last - first) / first) * 10_000) / 100;
+
+  const logReturns: number[] = [];
+  for (let i = 1; i < valid.length; i++) {
+    logReturns.push(Math.log(valid[i].priceUsd / valid[i - 1].priceUsd));
+  }
+  const mean = logReturns.reduce((s, r) => s + r, 0) / logReturns.length;
+  const variance = logReturns.reduce((s, r) => s + (r - mean) ** 2, 0) / logReturns.length;
+  const annualizedVolPct = Math.round(Math.sqrt(variance) * Math.sqrt(365) * 10_000) / 100;
+
+  return { periodReturnPct, annualizedVolPct };
+}
+
+/**
  * Classifies risk tier from TradFi peg spread, intra-token dispersion, and liquidity score.
  */
 export function classifyRiskTier(
@@ -95,6 +184,63 @@ export function classifyRiskTier(
 }
 
 /**
+ * Evaluates live deterministic Sentinel alert rules across ranked RWA assets.
+ */
+export function evaluateSentinelAlerts(assets: readonly RankedRwaAsset[]): SentinelAlertItem[] {
+  const alerts: SentinelAlertItem[] = [];
+
+  for (const a of assets) {
+    if (a.pegSpreadPct !== null && Math.abs(a.pegSpreadPct) > 1.5) {
+      alerts.push({
+        id: `peg-${a.rwaId}`,
+        severity: Math.abs(a.pegSpreadPct) > 2.0 ? 'CRITICAL' : 'WARNING',
+        rule: 'PEG_OR_DISPERSION',
+        rwaId: a.rwaId,
+        symbol: a.symbol,
+        message: `${a.symbol} TradFi peg spread is ${a.pegSpreadPct > 0 ? '+' : ''}${a.pegSpreadPct.toFixed(2)}%`,
+        metricValue: a.pegSpreadPct
+      });
+    } else if (a.maxTokenDispersionPct !== null && a.maxTokenDispersionPct >= 1.5) {
+      alerts.push({
+        id: `disp-${a.rwaId}`,
+        severity: a.maxTokenDispersionPct >= 3.5 ? 'CRITICAL' : 'WARNING',
+        rule: 'PEG_OR_DISPERSION',
+        rwaId: a.rwaId,
+        symbol: a.symbol,
+        message: `${a.symbol} cross-issuer token dispersion reached ±${a.maxTokenDispersionPct.toFixed(2)}%`,
+        metricValue: a.maxTokenDispersionPct
+      });
+    }
+
+    if (a.issuerHhi >= 8000 && a.tokenizedMarketCapUsd >= 10_000_000) {
+      alerts.push({
+        id: `hhi-${a.rwaId}`,
+        severity: 'WARNING',
+        rule: 'HIGH_CONCENTRATION',
+        rwaId: a.rwaId,
+        symbol: a.symbol,
+        message: `${a.symbol} single-issuer concentration HHI ${a.issuerHhi.toLocaleString()} (${a.dominantIssuerName ?? 'Unknown'})`,
+        metricValue: a.issuerHhi
+      });
+    }
+
+    if (a.liquidityScore < 30 && a.tokenizedMarketCapUsd > 0) {
+      alerts.push({
+        id: `liq-${a.rwaId}`,
+        severity: 'CRITICAL',
+        rule: 'LOW_LIQUIDITY',
+        rwaId: a.rwaId,
+        symbol: a.symbol,
+        message: `${a.symbol} liquidity score dropped to ${a.liquidityScore.toFixed(1)}/100`,
+        metricValue: a.liquidityScore
+      });
+    }
+  }
+
+  return alerts.sort((a, b) => (a.severity === b.severity ? 0 : a.severity === 'CRITICAL' ? -1 : 1)).slice(0, 12);
+}
+
+/**
  * Ranks tokenized RWA assets by liquidity score descending (tie-breaker: tokenized market cap).
  */
 export function rankRwaAssets(assets: RawRwaAsset[]): RankedRwaAsset[] {
@@ -107,6 +253,7 @@ export function rankRwaAssets(assets: RawRwaAsset[]): RankedRwaAsset[] {
     );
     const { pegSpreadPct, pegStatus } = computePegSpread(asset.averageTokenizedPriceUsd, asset.tradfiReferencePriceUsd);
     const maxTokenDispersionPct = computeTokenDispersion(asset.averageTokenizedPriceUsd, asset.tokens);
+    const { issuerHhi, issuerConcentrationTier, dominantIssuerName } = computeIssuerHhi(asset.tokens);
     const riskTier = classifyRiskTier(pegSpreadPct, liquidityScore, maxTokenDispersionPct);
     const marketSharePct =
       totalMarketCap > 0
@@ -121,6 +268,9 @@ export function rankRwaAssets(assets: RawRwaAsset[]): RankedRwaAsset[] {
       pegSpreadPct,
       pegStatus,
       maxTokenDispersionPct,
+      issuerHhi,
+      issuerConcentrationTier,
+      dominantIssuerName,
       riskTier,
       marketSharePct,
       rank: 0

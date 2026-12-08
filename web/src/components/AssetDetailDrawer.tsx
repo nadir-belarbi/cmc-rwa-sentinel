@@ -1,18 +1,23 @@
-import { ExternalLink, Shield, X } from 'lucide-react';
-import { useEffect } from 'react';
-import type { RankedRwaAsset } from '../types';
+import { ExternalLink, Shield, TrendingUp, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import type { ApiProofRecord, DataMode, RankedRwaAsset, RwaHistoricalResponse } from '../types';
 import { formatAssetType, formatPct, formatUsd } from '../utils/format';
+
+interface AssetDetailDrawerProps {
+  asset: RankedRwaAsset | null;
+  activeMode: DataMode;
+  onProofsUpdated: (proofs: ApiProofRecord[]) => void;
+  onClose: () => void;
+}
 
 function cleanMarkdownText(raw: string): string {
   return raw.replace(/^#{1,6}\s+/gm, '').replace(/\n{3,}/g, '\n\n').trim();
 }
 
-interface AssetDetailDrawerProps {
-  asset: RankedRwaAsset | null;
-  onClose: () => void;
-}
+export function AssetDetailDrawer({ asset, activeMode, onProofsUpdated, onClose }: AssetDetailDrawerProps) {
+  const [history, setHistory] = useState<RwaHistoricalResponse | null>(null);
+  const [loadingHistory, setLoadingHistory] = useState(false);
 
-export function AssetDetailDrawer({ asset, onClose }: AssetDetailDrawerProps) {
   useEffect(() => {
     if (!asset) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -22,7 +27,50 @@ export function AssetDetailDrawer({ asset, onClose }: AssetDetailDrawerProps) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [asset, onClose]);
 
+  useEffect(() => {
+    if (!asset) {
+      setHistory(null);
+      return;
+    }
+    let cancelled = false;
+    setLoadingHistory(true);
+    setHistory(null);
+
+    fetch(`/api/rwa/historical/${asset.rwaId}?days=14&mode=${activeMode}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json: { history?: RwaHistoricalResponse; proofs?: ApiProofRecord[] } | null) => {
+        if (cancelled || !json) return;
+        if (json.history) setHistory(json.history);
+        if (json.proofs) onProofsUpdated(json.proofs);
+      })
+      .catch(() => {
+        // Non-blocking historical enrichment
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingHistory(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [asset, activeMode, onProofsUpdated]);
+
   if (!asset) return null;
+
+  const points = history?.points ?? [];
+  const prices = points.map((p) => p.priceUsd).filter((n) => Number.isFinite(n) && n > 0);
+  const minP = prices.length ? Math.min(...prices) : 0;
+  const maxP = prices.length ? Math.max(...prices) : 1;
+  const rangeP = maxP - minP || 1;
+  const svgW = 480;
+  const svgH = 110;
+  const polylinePoints = points
+    .map((p, i) => {
+      const x = points.length > 1 ? 12 + (i / (points.length - 1)) * (svgW - 24) : svgW / 2;
+      const y = svgH - 14 - ((p.priceUsd - minP) / rangeP) * (svgH - 28);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(' ');
 
   return (
     <div
@@ -44,7 +92,7 @@ export function AssetDetailDrawer({ asset, onClose }: AssetDetailDrawerProps) {
                 {asset.name} ({asset.symbol})
               </h2>
               <p className="text-xs text-slate-400">
-                CMC RWA ID #{asset.rwaId} · {formatAssetType(asset.assetType)} · Rank #{asset.rwaRank}
+                CMC RWA ID #{asset.rwaId} · {formatAssetType(asset.assetType)} · Issuer HHI {asset.issuerHhi.toLocaleString()} ({asset.issuerConcentrationTier})
               </p>
             </div>
           </div>
@@ -60,8 +108,43 @@ export function AssetDetailDrawer({ asset, onClose }: AssetDetailDrawerProps) {
 
         <div className="flex-1 space-y-5 overflow-y-auto p-6 text-sm">
           <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
+            <div className="mb-2 flex items-center justify-between">
+              <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-400">
+                <TrendingUp className="h-3.5 w-3.5 text-emerald-400" />
+                14-Day Historical Trend (<code className="normal-case text-sky-300">/v5/real-world-assets/quotes/historical</code>)
+              </h3>
+              {history && (
+                <span className="font-mono text-[11px] text-slate-300">
+                  14d: <span className={(history.periodReturnPct ?? 0) >= 0 ? 'text-emerald-400' : 'text-rose-400'}>{formatPct(history.periodReturnPct)}</span> · Vol: {history.annualizedVolPct !== null ? `${history.annualizedVolPct.toFixed(1)}%` : 'N/A'}
+                </span>
+              )}
+            </div>
+            {loadingHistory ? (
+              <div className="h-28 animate-pulse rounded-lg bg-slate-950" />
+            ) : points.length >= 2 ? (
+              <div>
+                <svg viewBox={`0 0 ${svgW} ${svgH}`} className="h-28 w-full rounded-lg bg-slate-950">
+                  <polyline
+                    fill="none"
+                    stroke={(history?.periodReturnPct ?? 0) >= 0 ? '#34d399' : '#fb7185'}
+                    strokeWidth="2.2"
+                    points={polylinePoints}
+                  />
+                </svg>
+                <div className="mt-1.5 flex items-center justify-between font-mono text-[10px] text-slate-500">
+                  <span>{points[0].timestamp.slice(0, 10)} ({formatUsd(points[0].priceUsd)})</span>
+                  <span>sha256: {history?.receiptSha256.slice(0, 14)}…</span>
+                  <span>{points[points.length - 1].timestamp.slice(0, 10)} ({formatUsd(points[points.length - 1].priceUsd)})</span>
+                </div>
+              </div>
+            ) : (
+              <p className="text-xs text-slate-500">Historical series unavailable for this asset.</p>
+            )}
+          </div>
+
+          <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
             <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
-              TradFi vs. Tokenized Peg &amp; Liquidity Breakdown
+              TradFi vs. Tokenized Peg, HHI &amp; Liquidity Breakdown
             </h3>
             <div className="grid grid-cols-2 gap-3 text-center sm:grid-cols-4">
               <div className="rounded-lg bg-slate-950 p-3">
@@ -75,10 +158,8 @@ export function AssetDetailDrawer({ asset, onClose }: AssetDetailDrawerProps) {
                 </p>
               </div>
               <div className="rounded-lg bg-slate-950 p-3">
-                <p className="text-[11px] text-slate-400">TradFi Peg Spread</p>
-                <p className="mt-1 font-mono text-base font-bold text-amber-300">
-                  {asset.pegStatus === 'N/A' ? 'N/A' : formatPct(asset.pegSpreadPct)}
-                </p>
+                <p className="text-[11px] text-slate-400">Issuer HHI</p>
+                <p className="mt-1 font-mono text-base font-bold text-amber-300">{asset.issuerHhi.toLocaleString()}</p>
               </div>
               <div className="rounded-lg bg-slate-950 p-3">
                 <p className="text-[11px] text-slate-400">Token Dispersion</p>
